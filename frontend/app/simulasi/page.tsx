@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 type SimulationResult = {
   status: string;
@@ -11,20 +11,74 @@ type SimulationResult = {
   rawOutput: string;
 };
 
+type SessionRecord = {
+  id_skenario: string;
+  jumlah_hop: number;
+  jumlah_request: number;
+  ukuran_data_byte: number;
+  latensi_edge_ms: number;
+  latensi_cloud_ms: number;
+};
+
+const CSV_HEADERS = ['id_skenario', 'jumlah_hop', 'jumlah_request', 'ukuran_data_byte', 'latensi_edge_ms', 'latensi_cloud_ms'];
+
 export default function SimulasiPage() {
   const [hops, setHops] = useState<number>(2);
   const [requests, setRequests] = useState<number>(5);
   const [dataSize, setDataSize] = useState<number>(64);
   const [loading, setLoading] = useState<boolean>(false);
+  const [isSessionActive, setIsSessionActive] = useState<boolean>(false);
+  const [sessionRecords, setSessionRecords] = useState<SessionRecord[]>([]);
   const [results, setResults] = useState<{ edge: SimulationResult | null; cloud: SimulationResult | null }>({ edge: null, cloud: null });
+  const [scenarioCounter, setScenarioCounter] = useState<number>(1);
+  const scenarioCounterRef = useRef<number>(1);
+
+  const toggleSession = () => {
+    if (isSessionActive) {
+      setIsSessionActive(false);
+      setLoading(false);
+      return;
+    }
+
+    setIsSessionActive(true);
+    setSessionRecords([]);
+    setResults({ edge: null, cloud: null });
+    scenarioCounterRef.current = 1;
+    setScenarioCounter(1);
+  };
+
+  const exportSessionCsv = () => {
+    if (!isSessionActive) {
+      return;
+    }
+
+    const rows = sessionRecords.map((record) => {
+      return [record.id_skenario, record.jumlah_hop, record.jumlah_request, record.ukuran_data_byte, record.latensi_edge_ms, record.latensi_cloud_ms]
+        .map((value) => `${value}`)
+        .join(',');
+    });
+
+    const csvContent = [CSV_HEADERS.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `latensi-sesi-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+    link.click();
+    window.URL.revokeObjectURL(url);
+  };
 
   const jalankanEksperimen = async () => {
+    if (!isSessionActive) {
+      return;
+    }
+
     setLoading(true);
     try {
       const resEdge = await fetch('http://localhost:5000/api/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target: 'edge', hops: hops, requests, dataSize }),
+        body: JSON.stringify({ target: 'edge', hops, requests, dataSize }),
       });
       const dataEdge = await resEdge.json();
       const parsedEdge = {
@@ -43,6 +97,21 @@ export default function SimulasiPage() {
         averageLatency: Number(dataCloud.averageLatency),
       };
 
+      const currentScenarioId = `S${scenarioCounterRef.current}`;
+      const nextScenarioNumber = scenarioCounterRef.current + 1;
+      scenarioCounterRef.current = nextScenarioNumber;
+      setScenarioCounter(nextScenarioNumber);
+
+      const newRecord: SessionRecord = {
+        id_skenario: currentScenarioId,
+        jumlah_hop: hops,
+        jumlah_request: requests,
+        ukuran_data_byte: dataSize,
+        latensi_edge_ms: Number(parsedEdge.averageLatency),
+        latensi_cloud_ms: Number(parsedCloud.averageLatency),
+      };
+
+      setSessionRecords((prev) => [...prev, newRecord]);
       setResults({ edge: parsedEdge, cloud: parsedCloud });
     } catch (err) {
       console.error(err);
@@ -70,7 +139,8 @@ export default function SimulasiPage() {
                 max="10"
                 value={hops}
                 onChange={(e) => setHops(Number(e.target.value))}
-                className="w-full accent-blue-500"
+                disabled={!isSessionActive}
+                className="w-full accent-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               />
               <span className="text-xs text-gray-500">*Cloud otomatis mendapat tambahan +4 hop eksternal internet.</span>
             </div>
@@ -81,7 +151,8 @@ export default function SimulasiPage() {
                 type="number"
                 value={requests}
                 onChange={(e) => setRequests(Number(e.target.value))}
-                className="w-full bg-gray-700 border border-gray-600 rounded p-2 text-white"
+                disabled={!isSessionActive}
+                className="w-full bg-gray-700 border border-gray-600 rounded p-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
               />
             </div>
 
@@ -91,13 +162,14 @@ export default function SimulasiPage() {
                 type="number"
                 value={dataSize}
                 onChange={(e) => setDataSize(Number(e.target.value))}
-                className="w-full bg-gray-700 border border-gray-600 rounded p-2 text-white"
+                disabled={!isSessionActive}
+                className="w-full bg-gray-700 border border-gray-600 rounded p-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
               />
             </div>
 
             <button
               onClick={jalankanEksperimen}
-              disabled={loading}
+              disabled={loading || !isSessionActive}
               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition disabled:opacity-50"
             >
               {loading ? 'Menjalankan Simulasi...' : 'Mulai Pengujian'}
@@ -105,7 +177,33 @@ export default function SimulasiPage() {
           </div>
 
           <div className="md:col-span-2 bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700">
-            <h2 className="text-xl font-semibold mb-6 text-white">Hasil Analisis Latensi Terukur</h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+              <div>
+                <h2 className="text-xl font-semibold text-white">Hasil Analisis Latensi Terukur</h2>
+                <p className="text-sm text-gray-400">{isSessionActive ? `Sesi aktif • skenario berikutnya: S${scenarioCounter}` : 'Sesi belum aktif'}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={exportSessionCsv}
+                  disabled={!isSessionActive}
+                  className="inline-flex items-center justify-center rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm font-medium text-gray-100 transition hover:bg-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  title="Unduh hasil uji sesi saat ini"
+                  aria-label="Unduh hasil uji sesi saat ini"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+                  </svg>
+                </button>
+                <button
+                  onClick={toggleSession}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                    isSessionActive ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
+                >
+                  {isSessionActive ? 'Akhiri Sesi' : 'Mulai Sesi'}
+                </button>
+              </div>
+            </div>
 
             {results.edge && results.cloud ? (
               <div className="space-y-8">
