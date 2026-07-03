@@ -142,7 +142,7 @@ export default function SimulasiPage() {
                 disabled={!isSessionActive}
                 className="w-full accent-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
               />
-              <span className="text-xs text-gray-500">*Cloud otomatis mendapat tambahan +4 hop eksternal internet.</span>
+              <p className="text-xs text-gray-500 leading-tight">*Cloud otomatis mendapat tambahan +4 hop eksternal internet.</p>
             </div>
 
             <div className="mb-4">
@@ -170,7 +170,7 @@ export default function SimulasiPage() {
             <button
               onClick={jalankanEksperimen}
               disabled={loading || !isSessionActive}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition disabled:opacity-50"
+              className={`w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded ${isSessionActive ? 'cursor-pointer' : 'disabled:cursor-not-allowed'} transition disabled:opacity-50`}
             >
               {loading ? 'Menjalankan Simulasi...' : 'Mulai Pengujian'}
             </button>
@@ -179,14 +179,14 @@ export default function SimulasiPage() {
           <div className="md:col-span-2 bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
               <div>
-                <h2 className="text-xl font-semibold text-white">Hasil Analisis Latensi Terukur</h2>
+                <h2 className="text-xl font-semibold text-white">Hasil Pengukuran Latensi (millisecond)</h2>
                 <p className="text-sm text-gray-400">{isSessionActive ? `Sesi aktif • skenario berikutnya: S${scenarioCounter}` : 'Sesi belum aktif'}</p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={exportSessionCsv}
                   disabled={!isSessionActive}
-                  className="inline-flex items-center justify-center rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm font-medium text-gray-100 transition hover:bg-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center cursor-pointer justify-center rounded-lg border border-gray-600 bg-gray-700 px-3 py-2 text-sm font-medium text-gray-100 transition hover:bg-gray-600 disabled:cursor-not-allowed disabled:opacity-50"
                   title="Unduh hasil uji sesi saat ini"
                   aria-label="Unduh hasil uji sesi saat ini"
                 >
@@ -196,7 +196,7 @@ export default function SimulasiPage() {
                 </button>
                 <button
                   onClick={toggleSession}
-                  className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold cursor-pointer transition ${
                     isSessionActive ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
                   }`}
                 >
@@ -244,8 +244,8 @@ export default function SimulasiPage() {
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-48 text-gray-500">
-                <p>Belum ada data eksperimen.</p>
-                <p className="text-sm">Silakan klik tombol &quot;Mulai Pengujian&quot; untuk memicu beban kerja.</p>
+                <p>Belum ada data eksperimen</p>
+                <p className="text-sm">Silahkan klik tombol &quot;Mulai Sesi&quot; kemudian klik &quot;Mulai Pengujian&quot; untuk  menguji latensi</p>
               </div>
             )}
           </div>
